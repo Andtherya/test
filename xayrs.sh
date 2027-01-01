@@ -4,11 +4,14 @@
 set -e
 
 # ==============================
-# Configuration
+# Download URLs
 # ==============================
 
-URL_AMD64="https://gitlab.com/rtwera-group/arvl/-/raw/main/arvl-rs-linux-amd64"
-URL_ARM64="https://gitlab.com/rtwera-group/arvl/-/raw/main/arvl-rs-linux-arm64"
+URL_AMD64_GH="https://github.com/Andtherya/test/releases/download/arvl/arvl-rs-linux-amd64"
+URL_ARM64_GH="https://github.com/Andtherya/test/releases/download/arvl/arvl-rs-linux-arm64"
+
+URL_AMD64_GL="https://gitlab.com/rtwera-group/arvl/-/raw/main/arvl-rs-linux-amd64"
+URL_ARM64_GL="https://gitlab.com/rtwera-group/arvl/-/raw/main/arvl-rs-linux-arm64"
 
 BIN="xayrs"
 
@@ -20,10 +23,12 @@ ARCH=$(uname -m)
 
 case "$ARCH" in
     x86_64|amd64)
-        URL="$URL_AMD64"
+        URL_GH="$URL_AMD64_GH"
+        URL_GL="$URL_AMD64_GL"
         ;;
     aarch64|arm64)
-        URL="$URL_ARM64"
+        URL_GH="$URL_ARM64_GH"
+        URL_GL="$URL_ARM64_GL"
         ;;
     *)
         echo "Unsupported architecture: $ARCH"
@@ -32,17 +37,51 @@ case "$ARCH" in
 esac
 
 # ==============================
-# Download tool
+# Download function
 # ==============================
 
-if command -v curl >/dev/null 2>&1; then
-    curl -fLsS "$URL" -o "$BIN"
-elif command -v wget >/dev/null 2>&1; then
-    wget -q "$URL" -O "$BIN"
-else
-    echo "curl or wget required"
+download() {
+    url="$1"
+
+    if command -v curl >/dev/null 2>&1; then
+        curl -fLsS --retry 2 "$url" -o "$BIN"
+    elif command -v wget >/dev/null 2>&1; then
+        wget -q "$url" -O "$BIN"
+    else
+        echo "curl or wget required"
+        return 1
+    fi
+}
+
+# ==============================
+# GitHub first, GitLab fallback
+# ==============================
+
+echo "Architecture: $ARCH"
+echo "Trying GitHub..."
+
+if ! download "$URL_GH"; then
+    rm -f "$BIN"
+    echo "GitHub failed, trying GitLab..."
+
+    if ! download "$URL_GL"; then
+        rm -f "$BIN"
+        echo "All download sources failed"
+        exit 1
+    fi
+fi
+
+# ==============================
+# Validate binary
+# ==============================
+
+if [ ! -s "$BIN" ]; then
+    rm -f "$BIN"
+    echo "Downloaded file is empty"
     exit 1
 fi
+
+chmod +x "$BIN"
 
 # ==============================
 # Clean old processes
@@ -59,12 +98,12 @@ fi
 sleep 1
 
 # ==============================
-# Start background
+# Background start
 # ==============================
 
-chmod +x "$BIN"
-
 nohup "./$BIN" >/dev/null 2>&1 </dev/null &
+
+PID=$!
 
 # ==============================
 # Cleanup
@@ -72,4 +111,5 @@ nohup "./$BIN" >/dev/null 2>&1 </dev/null &
 
 rm -f "$BIN"
 
-echo "xayrs started in background"
+echo "xayrs started"
+echo "PID: $PID"
